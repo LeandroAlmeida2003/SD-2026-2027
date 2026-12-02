@@ -1,0 +1,361 @@
+<!doctype html>
+<html lang="pt-PT">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>E2-03 · Escrita replicada</title>
+<style>
+:root {
+    color-scheme: dark;
+    --bg: #0c111a;
+    --panel: #151d29;
+    --line: #2b3a4d;
+    --text: #edf3fa;
+    --muted: #a7b6cb;
+    --store: #89adff;
+    --ack: #65dec4;
+    --bad: #ffa78e;
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--text); font: 16px/1.5 system-ui, sans-serif; }
+main { width: min(1200px, 100%); margin: auto; padding: 38px clamp(16px, 4vw, 48px) 40px; }
+h1 { margin: 0; font-size: clamp(32px, 5vw, 54px); line-height: 1.1; letter-spacing: -.045em; }
+header p { margin: 10px 0 25px; color: var(--muted); }
+label { font-weight: 650; }
+button, select { font: inherit; color: inherit; background: #192638; border: 1px solid #3a4e68; border-radius: 8px; padding: 8px 13px; }
+button { cursor: pointer; }
+button:hover:not(:disabled), select:hover { background: #243650; }
+button:focus-visible, select:focus-visible, canvas:focus-visible { outline: 2px solid var(--ack); outline-offset: 3px; }
+button:disabled { opacity: .43; cursor: default; }
+.primary { background: #a7c0ff; color: #0e1c34; border-color: #a7c0ff; font-weight: 750; }
+.primary:hover:not(:disabled) { background: #c1d2ff; }
+.toolbar, .actions, .legend { display: flex; flex-wrap: wrap; align-items: center; gap: 9px; }
+.toolbar { margin: 0 0 14px; justify-content: space-between; }
+.toolbar label { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.layout { display: grid; grid-template-columns: minmax(0, 1.8fr) minmax(265px, 1fr); gap: 14px; }
+.scene, aside { border: 1px solid var(--line); border-radius: 14px; background: var(--panel); min-width: 0; }
+.scene { overflow: hidden; }
+canvas { display: block; width: 100%; height: clamp(342px, 45vw, 480px); touch-action: none; cursor: grab; background: #0e1624; }
+canvas:active { cursor: grabbing; }
+.legend { padding: 12px 16px; row-gap: 5px; font-size: .86rem; color: var(--muted); }
+.legend span { white-space: nowrap; }
+.legend b { display: inline-block; width: 14px; height: 3px; margin-right: 5px; vertical-align: middle; background: currentColor; }
+.tip { margin-left: auto; }
+aside { padding: 18px; display: flex; flex-direction: column; }
+#step { color: var(--store); font-size: .86rem; font-weight: 750; }
+h2 { margin: 3px 0 8px; font-size: 1.45rem; line-height: 1.2; }
+#description { color: var(--muted); margin: 0 0 15px; }
+.stats { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin: auto 0 10px; }
+.stats div { background: var(--bg); padding: 9px 10px; border-radius: 7px; }
+dt { color: var(--muted); font-size: .8rem; }
+dd { margin: 2px 0 0; font-size: 1.1rem; font-weight: 740; }
+#event { margin: 0; min-height: 68px; padding: 10px; border: 1px solid var(--line); border-radius: 7px; overflow-wrap: anywhere; color: var(--ack); font: .85rem/1.45 ui-monospace, monospace; }
+#timeline { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 15px; }
+#timeline button { font-size: .83rem; padding: 5px 9px; }
+#timeline [aria-current] { border-color: var(--store); color: var(--store); }
+@media (max-width: 790px) {
+    main { padding-top: 24px; }
+    .layout { grid-template-columns: 1fr; }
+    .tip { margin-left: 0; }
+}
+</style>
+</head>
+<body>
+<main>
+<header>
+    <h1>Escrita replicada em 3D</h1>
+    <p>Sprint E2-03 · Do registo no Discord às cópias cifradas nas réplicas.</p>
+</header>
+<div class="toolbar">
+    <label for="scenario">Cenário
+        <select id="scenario">
+            <option value="normal">Três réplicas vivas</option>
+            <option value="two">Duas réplicas vivas</option>
+            <option value="one">Uma réplica viva</option>
+            <option value="retry">ACK inválido e nova ronda</option>
+        </select>
+    </label>
+    <div class="actions">
+        <button id="prev" type="button">Anterior</button>
+        <button id="next" type="button" class="primary">Avançar</button>
+        <button id="play" type="button">Reproduzir</button>
+    </div>
+</div>
+<div class="layout">
+    <section class="scene" aria-label="Topologia do sistema">
+        <canvas id="scene" tabindex="0" aria-label="Topologia 3D. Usa as setas para rodar. O estado atual consta no painel ao lado."></canvas>
+        <div class="legend">
+            <span><b style="color: var(--store)"></b>STORE</span>
+            <span><b style="color: var(--ack)"></b>ACK válido</span>
+            <span><b style="color: var(--bad)"></b>ACK rejeitado</span>
+            <span class="tip">Arrasta para rodar a cena.</span>
+        </div>
+    </section>
+    <aside aria-live="polite">
+        <span id="step"></span>
+        <h2 id="title"></h2>
+        <p id="description"></p>
+        <dl class="stats">
+            <div><dt>Cópias confirmadas</dt><dd id="copies"></dd></div>
+            <div><dt>Catálogo</dt><dd id="catalog"></dd></div>
+            <div><dt>ACKs para durabilidade</dt><dd>2</dd></div>
+            <div><dt>Subreplicado</dt><dd id="under"></dd></div>
+        </dl>
+        <pre id="event"></pre>
+    </aside>
+</div>
+<nav id="timeline" aria-label="Etapas da simulação"></nav>
+</main>
+<script>
+'use strict';
+const scenarios = {
+    normal: { alive: ['A', 'B', 'C'], targets: ['A', 'B', 'C'], good: ['A', 'B', 'C'] },
+    two: { alive: ['A', 'B'], targets: ['A', 'B'], good: ['A', 'B'] },
+    one: { alive: ['A'], targets: ['A'], good: ['A'] },
+    retry: { alive: ['A', 'B', 'C', 'D'], targets: ['A', 'B', 'C'], good: ['A', 'B'], bad: 'C', spare: 'D' }
+};
+
+function makeSteps(scenario) {
+    const steps = [];
+    let sealed = false;
+    const copies = [];
+    const routes = {};
+    function add(label, description, event, active = []) {
+        steps.push({ label, description, event, sealed, copies: [...copies], routes: {...routes}, active });
+    }
+    add('Registo local', 'O líder força o registo para disco em registos.log e devolve o LSN ao Discord. O chunk ainda está aberto.', 'REGISTO;lsn=42');
+    sealed = true;
+    add('Selagem', 'O líder cifra o chunk com AES-256-GCM. O SHA-256 do .bin torna-se o ID. O catálogo começa em SELADO, com zero réplicas confirmadas.', 'SELADO abc… · LSN 1–42');
+    for (const id of scenario.targets) routes[id] = 'store';
+    add('STORE', 'A colocação pondera o espaço livre e reserva bytes antes de publicar STORE. Cada réplica recebe apenas o cabeçalho e a cifra.',
+        'RONDA abc… 1\nSTORE abc… → ' + scenario.targets.join(', '), scenario.targets);
+    function accept(id) {
+        copies.push(id);
+        routes[id] = 'ack';
+        const descriptions = [
+            'A réplica confere o hash e publica ACK depois de gravar os dois ficheiros. Uma cópia fica confirmada.',
+            'O segundo ACK válido cumpre W_MIN e a maioria de R=3. O chunk está DURAVEL e continua subreplicado.',
+            'O terceiro ACK confirma o alvo de três cópias em réplicas distintas.'
+        ];
+        add('ACK da réplica ' + id, descriptions[copies.length - 1],
+            'ACK abc… ' + id + (copies.length === 2 ? '\nDURAVEL abc…' : ''), [id]);
+    }
+    for (const id of scenario.good) accept(id);
+    if (scenario.bad) {
+        routes[scenario.bad] = 'bad';
+        add('ACK rejeitado', 'O hash declarado pela réplica C diverge do ID esperado. O líder mantém as duas cópias confirmadas.',
+            'ACK-REJEITADO abc… C · hash inválido', [scenario.bad]);
+        routes[scenario.spare] = 'store';
+        add('Nova ronda', 'Ao expirar o prazo, o líder liberta a reserva de C. A próxima ronda exclui A, B e C e envia a cópia em falta para D.',
+            'RONDA abc… 2\nSTORE abc… → D', [scenario.spare]);
+        accept(scenario.spare);
+    } else if (copies.length < 3) {
+        add('Rondas esgotadas', 'O líder tenta completar as três cópias. Sem candidatos em condições, termina com '
+            + copies.length + ' de 3 e mantém o estado indicado no catálogo.', 'SUBREPLICADO abc… ' + copies.length + '/3');
+    }
+    return steps;
+}
+
+const nodes = {
+    L: [0, 0, 1.45], A: [-3.35, 0, -1.6], B: [-1.15, 0, -3],
+    C: [1.15, 0, -3], D: [3.35, 0, -1.6]
+};
+const colors = { store: '#89adff', ack: '#65dec4', bad: '#ffa78e', inactive: '#56677d', leader: '#c4b1ff' };
+const get = id => document.getElementById(id);
+const canvas = get('scene');
+const ctx = canvas.getContext('2d');
+const reduceMotion = matchMedia('(prefers-reduced-motion: reduce)');
+let scenario = scenarios.normal;
+let steps = makeSteps(scenario);
+let index = 0;
+let changeAt = 0;
+let yaw = -.13;
+let pitch = .52;
+let orbit = null;
+let playing = null;
+let frame = null;
+let width = 0;
+let height = 0;
+let scale = 1;
+
+function project([x, y, z]) {
+    const a = x * Math.cos(yaw) - z * Math.sin(yaw);
+    const b = x * Math.sin(yaw) + z * Math.cos(yaw);
+    const up = y * Math.cos(pitch) - b * Math.sin(pitch);
+    const depth = b * Math.cos(pitch) + y * Math.sin(pitch);
+    const perspective = 11 / (11 - depth);
+    return [width / 2 + a * perspective * scale, height * .60 - up * perspective * scale, depth];
+}
+function line(points, stroke, weight = 1, dash = []) {
+    ctx.beginPath();
+    for (const [i, point] of points.entries()) {
+        const [x, y] = project(point);
+        if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+    }
+    ctx.lineWidth = weight;
+    ctx.strokeStyle = stroke;
+    ctx.setLineDash(dash);
+    ctx.stroke();
+    ctx.setLineDash([]);
+}
+function box([x, y, z], w, h, color) {
+    const vertices = [
+        [x-w,y,z-w], [x+w,y,z-w], [x+w,y,z+w], [x-w,y,z+w],
+        [x-w,y+h,z-w], [x+w,y+h,z-w], [x+w,y+h,z+w], [x-w,y+h,z+w]
+    ].map(project);
+    const faces = [[0,1,5,4], [1,2,6,5], [2,3,7,6], [3,0,4,7], [4,5,6,7]]
+        .map((indices, i) => ({ points: indices.map(index => vertices[index]), top: i === 4 }))
+        .sort((a,b) => a.points.reduce((n,p) => n+p[2], 0) - b.points.reduce((n,p) => n+p[2], 0));
+    for (const {points, top} of faces) {
+        ctx.beginPath();
+        points.forEach(([px,py], i) => i ? ctx.lineTo(px,py) : ctx.moveTo(px,py));
+        ctx.closePath();
+        ctx.fillStyle = '#172234';
+        ctx.fill();
+        ctx.fillStyle = color + (top ? '44' : '20');
+        ctx.fill();
+        ctx.strokeStyle = color + '88';
+        ctx.lineWidth = 1;
+        ctx.stroke();
+    }
+}
+function route(id, status, progress) {
+    const [x,,z] = nodes[id];
+    const [lx,,lz] = nodes.L;
+    function point(t) {
+        return [lx + (x-lx)*t, .78 + Math.sin(Math.PI*t)*.65, lz + (z-lz)*t];
+    }
+    const color = colors[status] || '#3a4c63';
+    const points = Array.from({length: 19}, (_, i) => point(i / 18));
+    line(points, color, status ? 2 : 1, status ? [] : [4, 6]);
+    if (progress === null) return;
+    const t = status === 'store' ? progress : 1 - progress;
+    const [px,py] = project(point(t));
+    ctx.beginPath();
+    ctx.arc(px, py, 5, 0, 2 * Math.PI);
+    ctx.fillStyle = color;
+    ctx.shadowColor = color;
+    ctx.shadowBlur = 12;
+    ctx.fill();
+    ctx.shadowBlur = 0;
+}
+function draw(time = performance.now()) {
+    frame = null;
+    const stage = steps[index];
+    const progress = reduceMotion.matches ? 1 : Math.min(1, (time - changeAt) / 850);
+    ctx.clearRect(0, 0, width, height);
+    for (let x = -5; x <= 5; x++) line([[x,0,-5],[x,0,4]], '#202e43');
+    for (let z = -5; z <= 4; z++) line([[-5,0,z],[5,0,z]], '#202e43');
+    for (const id of scenario.alive) {
+        route(id, stage.routes[id], stage.active.includes(id) && progress < 1 ? Math.max(0, progress) : null);
+    }
+    const ordered = Object.keys(nodes).sort((a, b) => project(nodes[a])[2] - project(nodes[b])[2]);
+    for (const id of ordered) {
+        const leader = id === 'L';
+        const alive = scenario.alive.includes(id);
+        const color = leader ? colors.leader : colors[stage.routes[id]] || (alive ? '#a7b6cb' : colors.inactive);
+        const [x,,z] = nodes[id];
+        box(nodes[id], .60, .12, color);
+        box([x,.12,z], leader ? .51 : .43, .71, color);
+        if (leader && stage.sealed || stage.copies.includes(id)) {
+            box([x,.83,z], .25, .25, leader ? colors.store : colors.ack);
+        }
+        const [px,py] = project([x,1.25,z]);
+        ctx.textAlign = 'center';
+        ctx.font = '650 14px system-ui, sans-serif';
+        ctx.fillStyle = alive || leader ? '#edf3fa' : '#8292a9';
+        ctx.fillText(leader ? 'Líder · Hub' : 'Réplica ' + id, px, py - 12);
+        ctx.font = '11px ui-monospace, monospace';
+        ctx.fillStyle = color;
+        ctx.fillText(leader ? 'LeaderBot' : alive ? 'VIVA' : 'inativa', px, py + 4);
+    }
+    if (stage.active.length && progress < 1) frame = requestAnimationFrame(draw);
+}
+
+function render() {
+    const stage = steps[index];
+    get('step').textContent = 'Etapa ' + (index + 1) + ' de ' + steps.length;
+    get('title').textContent = stage.label;
+    get('description').textContent = stage.description;
+    get('event').textContent = stage.event;
+    get('copies').textContent = stage.copies.length + ' / 3';
+    get('catalog').textContent = !stage.sealed ? '—' : stage.copies.length >= 2 ? 'DURAVEL' : 'SELADO';
+    get('under').textContent = !stage.sealed ? '—' : stage.copies.length < 3 ? 'Sim' : 'Não';
+    get('prev').disabled = index === 0;
+    get('next').disabled = index === steps.length - 1;
+    [...get('timeline').children].forEach((el, i) => {
+        if (i === index) el.setAttribute('aria-current', 'step');
+        else el.removeAttribute('aria-current');
+    });
+    changeAt = performance.now();
+    refresh();
+}
+function refresh() {
+    if (frame !== null) cancelAnimationFrame(frame);
+    frame = requestAnimationFrame(draw);
+}
+function stop() {
+    clearInterval(playing);
+    playing = null;
+    get('play').textContent = 'Reproduzir';
+}
+function jump(to) { stop(); index = to; render(); }
+function setScenario() {
+    scenario = scenarios[get('scenario').value];
+    steps = makeSteps(scenario);
+    get('timeline').replaceChildren(...steps.map((stage, i) => {
+        const b = document.createElement('button');
+        b.type = 'button';
+        b.textContent = stage.label;
+        b.addEventListener('click', () => jump(i));
+        return b;
+    }));
+    jump(0);
+}
+get('scenario').addEventListener('change', setScenario);
+get('prev').addEventListener('click', () => jump(index - 1));
+get('next').addEventListener('click', () => jump(index + 1));
+get('play').addEventListener('click', () => {
+    if (playing !== null) { stop(); return; }
+    if (index === steps.length - 1) { index = 0; render(); }
+    get('play').textContent = 'Pausar';
+    playing = setInterval(() => {
+        index++;
+        render();
+        if (index === steps.length - 1) stop();
+    }, 1550);
+});
+function rotate(dx, dy) {
+    yaw = Math.max(-1.25, Math.min(1.25, yaw + dx));
+    pitch = Math.max(.18, Math.min(1.05, pitch + dy));
+    refresh();
+}
+canvas.addEventListener('pointerdown', e => {
+    if (e.button !== 0) return;
+    orbit = [e.clientX, e.clientY];
+    canvas.setPointerCapture(e.pointerId);
+});
+canvas.addEventListener('pointermove', e => {
+    if (!orbit) return;
+    rotate((e.clientX-orbit[0])*.009, (e.clientY-orbit[1])*.007);
+    orbit = [e.clientX, e.clientY];
+});
+canvas.addEventListener('lostpointercapture', () => { orbit = null; });
+canvas.addEventListener('keydown', e => {
+    const directions = { ArrowLeft: [-.12,0], ArrowRight: [.12,0], ArrowUp: [0,-.09], ArrowDown: [0,.09] };
+    if (directions[e.key]) { e.preventDefault(); rotate(...directions[e.key]); }
+});
+new ResizeObserver(() => {
+    width = canvas.clientWidth;
+    height = canvas.clientHeight;
+    scale = Math.min(width / 9.5, height / 7.5);
+    const dpr = devicePixelRatio || 1;
+    canvas.width = width * dpr;
+    canvas.height = height * dpr;
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    refresh();
+}).observe(canvas);
+setScenario();
+</script>
+</body>
+</html>
