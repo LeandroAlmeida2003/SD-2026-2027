@@ -1,0 +1,10 @@
+<project xmlns="http://maven.apache.org/POM/4.0.0">
+    <modelVersion>4.0.0</modelVersion>
+    <parent><groupId>tpf</groupId><artifactId>e2-03</artifactId><version>1.0-SNAPSHOT</version></parent>
+    <artifactId>tpf-replica</artifactId>
+    <properties><tpf.main>tpf.ReplicaService</tpf.main></properties>
+    <dependencies>
+        <dependency><groupId>tpf</groupId><artifactId>tpf-wire</artifactId><version>${project.version}</version></dependency>
+    </dependencies>
+    <build><plugins><plugin><artifactId>maven-shade-plugin</artifactId></plugin></plugins></build>
+</project>

@@ -1,0 +1,12 @@
+target/
+.env
+.run/
+dados-*/
+eventos-*.txt
+replicas.txt
+catalogo.txt
+master.key
+registos.log
+.arquivo.lock
+selados/
+.tpf-*.tmp
